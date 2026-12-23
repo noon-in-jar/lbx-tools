@@ -1,0 +1,7 @@
+include(FetchContent)
+include(${CMAKE_CURRENT_LIST_DIR}/LBXDependency.cmake)
+lbx_tools_load_compiler()
+if(LBX_TOOLS_BUILD_LSP)
+    include(${CMAKE_CURRENT_LIST_DIR}/LSPDependency.cmake)
+    lbx_tools_load_lsp()
+endif()
