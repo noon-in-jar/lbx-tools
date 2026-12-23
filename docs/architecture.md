@@ -1,0 +1,41 @@
+# Architecture
+
+```text
+lbx-lsp -> lbx-lsp-core -> lbx::tooling -> lbx::compiler
+                  |                         (LBX repository)
+                  +-> lsp-framework + Threads
+```
+
+The `libs/tooling` headers and static archive contain no LSP, JSON, editor, or
+Ladybyte framework types. `Analysis` owns the compiler's recovered `ParseResult`,
+lossless `Token`s and `SourceFile`. Its `completeSource` flag distinguishes a
+complete UTF-8 map from the valid prefix before malformed bytes. No parser,
+lexer, AST or source position machinery is duplicated. Tokenization failure in
+recovery may leave an empty stream. `DocumentSnapshot` always retains the raw
+text (including invalid bytes), version, selected profile and owned analysis.
+`Document::replace` rejects non-increasing versions and constructs the new
+snapshot completely before assignment. References to its old snapshot are valid
+only until a successful replacement. These source-level interfaces are internal
+development APIs, not a stability promise.
+
+The LSP adapter uses the external framework's typed dispatch/framing; namespace
+`lbx::lsp` is distinct from `::lsp`. `main.cc` handles options, transport and
+errors. `server.cc` registers lifecycle handlers; `documents.cc` owns the
+framework URI map and synchronization, and publishes diagnostics. The
+`protocol` converters translate compiler byte ranges to UTF-16 LSP ranges using
+`SourceFile`; `features/semantic_tokens.cc` owns the unchanged legend and delta
+encoding. `transport/stdio.cc` provides strict binary stdio on Windows and
+rejects truncated reads. All document operations remain synchronous. URI paths
+are identifiers, not filesystem-access requests. Semantic tokens are encoded
+from the cached compiler stream on request; no additional parsing occurs.
+
+The top-level CMake orchestrates components; only an enabled LSP component
+loads the framework. Target-local C++23, explicit static libraries and scoped
+framework options keep the dependency direction and build surface narrow.
+
+New native tools should be dependents of `lbx::tooling` only when genuinely
+reusing its services; place each in its own tool directory and add focused tests
+and documented behavior. Add shared APIs based on concrete callers rather than
+placeholder abstractions. Keep the compiler authoritative, editor integrations
+and Tree-sitter outside this repository, and do not add workflows or release
+automation during local development.

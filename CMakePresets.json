@@ -1,0 +1,16 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name": "dev", "displayName": "Development", "generator": "Ninja", "binaryDir": "${sourceDir}/build/dev", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
+    {"name": "release", "displayName": "Release", "inherits": "dev", "binaryDir": "${sourceDir}/build/release", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}},
+    {"name": "tooling-only", "displayName": "Tooling library only", "inherits": "dev", "binaryDir": "${sourceDir}/build/tooling-only", "cacheVariables": {"LBX_TOOLS_BUILD_LSP": "OFF"}}
+  ],
+  "buildPresets": [
+    {"name": "dev", "configurePreset": "dev"}, {"name": "release", "configurePreset": "release"}, {"name": "tooling-only", "configurePreset": "tooling-only"}
+  ],
+  "testPresets": [
+    {"name": "dev", "configurePreset": "dev", "output": {"outputOnFailure": true}},
+    {"name": "release", "configurePreset": "release", "output": {"outputOnFailure": true}},
+    {"name": "tooling-only", "configurePreset": "tooling-only", "output": {"outputOnFailure": true}}
+  ]
+}
