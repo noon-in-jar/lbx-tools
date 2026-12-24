@@ -26,7 +26,8 @@ installation and test options.
 
 Configure an editor's LSP client to launch `lbx-lsp` over stdio for `.lbx` and
 `.lbxh`. Default syntax is Core; use `--profile ladybyte` for Ladybyte syntax.
-See [language server](docs/tools/lbx-lsp.md) for capabilities and limitations.
+Install optional `clangd` on `PATH` for native C++ diagnostics, semantic tokens,
+completion, hover and navigation inside LBX files. See [language server](docs/tools/lbx-lsp.md) for setup, capabilities and limitations.
 
 ## Project layout
 

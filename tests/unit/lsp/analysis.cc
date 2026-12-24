@@ -3,6 +3,7 @@
 #include "features/semantic_tokens.h"
 #include "protocol/positions.h"
 #include "options.h"
+#include "clangd/projection.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -49,6 +50,26 @@ int main() {
         lbx::SourceFile source("", "a\xc3\xa9\xf0\x9f\x98\x80\r\nb");
         require(lbx::lsp::position(source, 2).character == 1, "mid-scalar range clamp");
         require(lbx::lsp::position(source, 9).line == 1, "CRLF line mapping");
+        // A non-BMP character and CRLF precede an LBX transformation. Native
+        // ranges in and after it must round-trip in UTF-16 original coordinates.
+        const std::string mixed = "// emoji \xf0\x9f\x98\x80\r\nint n=1; auto a=<Card value={n}/>; int x=n;";
+        lbx::tooling::DocumentSnapshot snapshot(uri.toString(), 9, mixed);
+        auto projected = lbx::lsp::cpp::Projection::create(uri, lsp::DocumentUri::parse("file:///a.lbx.cc"), 22, snapshot);
+        require(projected.has_value(), "valid C++ projection");
+        auto checkMapping = [&](std::size_t byte) {
+            auto original = lbx::lsp::position(projected->original, byte);
+            auto generated = projected->toGenerated(original);
+            require(generated.has_value(), "native point unmapped");
+            auto end = *generated; ++end.character;
+            auto roundtrip = projected->toOriginal({*generated, end});
+            require(roundtrip && roundtrip->start.line == original.line && roundtrip->start.character == original.character,
+                    "native position did not round-trip");
+        };
+        checkMapping(mixed.find("{n}")+1);
+        checkMapping(mixed.rfind("n;"));
+        require(!projected->toGenerated(lbx::lsp::position(projected->original,mixed.find("Card")+1)), "markup incorrectly forwarded");
+        lbx::tooling::DocumentSnapshot malformed(uri.toString(), 10, "return <A></B>;");
+        require(!lbx::lsp::cpp::Projection::create(uri, projected->generatedUri, 23, malformed), "malformed markup translated");
         require(lbx::lsp::semanticTokenTypes() == std::vector<std::string>{"type", "property", "string", "comment", "operator", "keyword"}, "legend changed");
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

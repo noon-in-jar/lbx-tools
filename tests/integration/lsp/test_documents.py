@@ -3,7 +3,7 @@ import sys
 
 
 def test(executable):
-    c = Client(executable)
+    c = Client(executable, "--no-clangd")
     try:
         sem = initialize(c)['semanticTokensProvider']
         uri = 'file:///path%20with%20spaces/example.lbx'

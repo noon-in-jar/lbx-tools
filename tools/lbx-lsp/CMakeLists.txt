@@ -1,5 +1,6 @@
 find_package(Threads REQUIRED GLOBAL)
 add_library(lbx-lsp-core STATIC server.cc documents.cc capabilities.cc options.cc
+    clangd/backend.cc clangd/projection.cc clangd/paths.cc
     protocol/diagnostics.cc protocol/positions.cc transport/stdio.cc features/semantic_tokens.cc)
 target_compile_features(lbx-lsp-core PUBLIC cxx_std_23)
 target_include_directories(lbx-lsp-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
