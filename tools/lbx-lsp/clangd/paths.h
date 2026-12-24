@@ -15,6 +15,10 @@ class Paths {
 
   private:
     std::filesystem::path root_, database_;
-    std::vector<std::filesystem::path> compiled_, generatedRoots_;
+    struct GeneratedRoot {
+        std::filesystem::path generated, source;
+    };
+    std::vector<std::filesystem::path> compiled_;
+    std::vector<GeneratedRoot> generatedRoots_;
 };
 } // namespace lbx::lsp::cpp

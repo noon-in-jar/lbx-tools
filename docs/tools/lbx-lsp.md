@@ -27,8 +27,12 @@ runtime. Use a trusted executable and a trusted project configuration.
 For accurate C++ includes, compiler definitions and standard, configure the
 project with a CMake generator supporting `CMAKE_EXPORT_COMPILE_COMMANDS=ON`
 (e.g. Ninja), and build its generated LBX headers. The server discovers the
-compilation database in the workspace root or its `build/` directory; use the
-option above for other build directories. With standard `lbx_add_sources` layout
+compilation database in the workspace root, its `build/` directory, or one
+unambiguous direct subdirectory of `build/`. A root copy made by CMake Tools is
+accepted, using the original generated paths and CMake cache/compile working
+directory rather than the copy location. Use the option above to select among
+multiple configurations. The Output panel shows the selected database and each
+C++ projection URI; check these if an included LBX header is parsed as raw markup. With standard `lbx_add_sources` layout
 it matches the original path to the exact generated `.lbx.cc` compilation
 entry or a generated `.lbxh` header under `lbx/<target>/<signature>/`, preserving
 clangd's actual compile command and includes. If no unambiguous entry matches,
@@ -62,7 +66,7 @@ unmappable edits are dropped. Generated-only diagnostics/locations are omitted.
   headers for authoritative cross-file analysis. Unsaved overlay effects across
   different translation units depend on clangd.
 - One selected compile context per workspace/process; multiple ambiguous target
-  entries fall back rather than silently choose one. Custom generated layouts,
+  entries suspend native C++ analysis rather than silently choose one. Custom generated layouts,
   nested workspace roots, network/UNC file URIs and unusual toolchains may need an explicit database.
   The server does not run build/configure commands, query external compiler
   drivers, or enable clangd background indexing. Native request waits are bounded

@@ -3,6 +3,7 @@
 #include <fstream>
 #include <algorithm>
 #include <set>
+#include <iostream>
 namespace lbx::lsp::cpp {
 namespace fs = std::filesystem;
 namespace {
@@ -34,9 +35,71 @@ bool localFile(const ::lsp::Uri& u) {
     uri.setPath(s);
     return uri;
 }
-bool beneath(const fs::path& child, const fs::path& parent) {
-    auto r = child.lexically_relative(parent);
-    return !r.empty() && *r.begin() != ".." && !r.is_absolute();
+// Compare paths using Windows' usual case-insensitive spelling. Preserve the
+// actual database path for the URI sent to clangd rather than changing its case.
+fs::path normalized(fs::path p) {
+    p = p.lexically_normal();
+    if (p.has_relative_path() && p.filename().empty()) p = p.parent_path();
+    return p;
+}
+fs::path comparisonPath(const fs::path& p) {
+#ifdef _WIN32
+    auto s = p.generic_wstring();
+    // Windows paths may differ in drive or directory casing in compiler and editor.
+    std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) {
+        return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+    });
+    return normalized(fs::path(s));
+#else
+    return normalized(p);
+#endif
+}
+bool samePath(const fs::path& a, const fs::path& b) {
+    return comparisonPath(a) == comparisonPath(b);
+}
+std::optional<fs::path> relativeBeneath(const fs::path& child, const fs::path& parent) {
+    const auto c = normalized(child), p = normalized(parent);
+    auto r = comparisonPath(c).lexically_relative(comparisonPath(p));
+    if (r.empty() || *r.begin() == ".." || r.is_absolute()) return std::nullopt;
+    // Recover the original spelling of the relative components (not case-folded).
+    fs::path result;
+    auto it = c.begin();
+    for (auto part = p.begin(); part != p.end() && it != c.end(); ++part) ++it;
+    for (; it != c.end(); ++it) result /= *it;
+    return result.empty() ? fs::path(".") : result;
+}
+bool isDb(const fs::path& p) {
+    std::error_code ec;
+    return fs::is_regular_file(p / "compile_commands.json", ec);
+}
+// Prefer a single nested Ninja build database when there is no conventional
+// root/build database. Multiple configurations require explicit selection.
+fs::path discoverDatabase(const fs::path& root) {
+    if (isDb(root)) return root;
+    if (isDb(root / "build")) return root / "build";
+    std::error_code ec;
+    std::vector<fs::path> candidates;
+    fs::directory_iterator entries(root / "build", fs::directory_options::skip_permission_denied, ec);
+    for (auto it = entries; !ec && it != fs::directory_iterator{}; it.increment(ec)) {
+        if (isDb(it->path())) candidates.push_back(it->path());
+    }
+    if (candidates.size() == 1) return candidates.front();
+    if (candidates.size() > 1)
+        std::cerr << "lbx-lsp: multiple nested compile databases; set LBX_COMPILE_COMMANDS_DIR to select one\n";
+    return {};
+}
+// CMake records the real project source root in the cache. Use it when present
+// rather than assuming a copied compilation database's directory is the build.
+std::optional<fs::path> cmakeSource(const fs::path& build) {
+    std::ifstream cache(build / "CMakeCache.txt");
+    std::string line;
+    constexpr std::string_view prefix = "CMAKE_HOME_DIRECTORY:INTERNAL=";
+    while (std::getline(cache, line)) {
+        if (!line.starts_with(prefix)) continue;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return path(std::string_view(line).substr(prefix.size())).lexically_normal();
+    }
+    return std::nullopt;
 }
 std::optional<fs::path> generatedRoot(const fs::path& p) {
     fs::path current;
@@ -60,7 +123,7 @@ bool sameGeneratedUri(const ::lsp::Uri& a, const ::lsp::Uri& b) {
     if (a == b) return true;
 #ifdef _WIN32
     if (localFile(a) && localFile(b)) {
-        return path(a.fsPath()).lexically_normal() == path(b.fsPath()).lexically_normal();
+        return samePath(path(a.fsPath()), path(b.fsPath()));
     }
 #endif
     return false;
@@ -68,32 +131,45 @@ bool sameGeneratedUri(const ::lsp::Uri& a, const ::lsp::Uri& b) {
 Paths::Paths(const ::lsp::Uri& root, const std::string& explicitDirectory) {
     try {
         if (localFile(root)) root_ = path(root.fsPath()).lexically_normal();
-        auto isDb = [](const fs::path& p) {
-            std::error_code ec;
-            return fs::is_regular_file(p / "compile_commands.json", ec);
-        };
         if (!explicitDirectory.empty())
             database_ = fs::absolute(path(explicitDirectory)).lexically_normal();
-        else if (!root_.empty()) {
-            if (isDb(root_))
-                database_ = root_;
-            else if (isDb(root_ / "build"))
-                database_ = root_ / "build";
-        }
+        else if (!root_.empty()) database_ = discoverDatabase(root_);
         if (database_.empty() || !isDb(database_)) return;
         std::ifstream input(database_ / "compile_commands.json", std::ios::binary);
         auto data = ::lsp::json::parse(std::string(std::istreambuf_iterator<char>(input), {}));
-        std::set<fs::path> roots, files;
+        std::set<fs::path> files;
         for (const auto& item : data.array()) {
             const auto& obj = item.object();
             auto file = path(obj.get("file").string());
-            if (file.is_relative()) file = path(obj.get("directory").string()) / file;
+            auto commandDir = fs::absolute(path(obj.get("directory").string())).lexically_normal();
+            if (file.is_relative()) file = commandDir / file;
             file = file.lexically_normal();
             if (utf8(file).ends_with(".lbx.cc")) files.insert(file);
-            if (auto gen = generatedRoot(file)) roots.insert(*gen);
+            auto gen = generatedRoot(file);
+            if (!gen || root_.empty()) continue;
+            const auto buildParent = gen->parent_path().parent_path().parent_path();
+            auto base = commandDir;
+            auto sourceBase = root_;
+            // Locate the actual CMake top-level build directory, including when
+            // the database was copied into the source tree by CMake Tools.
+            for (auto ancestor = buildParent; !ancestor.empty();) {
+                if (auto cmake = cmakeSource(ancestor)) {
+                    base = ancestor;
+                    sourceBase = *cmake;
+                    break;
+                }
+                auto parent = ancestor.parent_path();
+                if (parent == ancestor) break;
+                ancestor = std::move(parent);
+            }
+            auto relative = relativeBeneath(buildParent, base);
+            if (!relative) continue;
+            auto source = normalized(sourceBase / *relative);
+            if (std::none_of(generatedRoots_.begin(), generatedRoots_.end(), [&](const GeneratedRoot& x) {
+                    return samePath(x.generated, *gen) && samePath(x.source, source);
+                })) generatedRoots_.push_back({*gen, std::move(source)});
         }
         compiled_.assign(files.begin(), files.end());
-        generatedRoots_.assign(roots.begin(), roots.end());
     } catch (...) {
         compiled_.clear();
         generatedRoots_.clear();
@@ -109,18 +185,24 @@ Paths::Paths(const ::lsp::Uri& root, const std::string& explicitDirectory) {
         // directory.
         std::vector<fs::path> matches;
         for (const auto& gen : generatedRoots_) {
-            if (root_.empty() || !beneath(gen, database_)) continue;
-            auto buildParent = gen.parent_path().parent_path().parent_path();
-            auto sourceParent = (root_ / buildParent.lexically_relative(database_)).lexically_normal();
-            if (!beneath(original, sourceParent)) continue;
-            auto candidate = gen / original.lexically_relative(sourceParent);
+            auto relative = relativeBeneath(original, gen.source);
+            if (!relative) continue;
+            auto candidate = gen.generated / *relative;
             if (!header) candidate += ".cc";
             std::error_code ec;
-            if (header ? fs::is_regular_file(candidate, ec)
-                       : std::binary_search(compiled_.begin(), compiled_.end(), candidate))
-                matches.push_back(candidate);
+            if (header) {
+                if (fs::is_regular_file(candidate, ec)) matches.push_back(candidate);
+            } else {
+                auto compiled = std::find_if(compiled_.begin(), compiled_.end(), [&](const fs::path& file) {
+                    return samePath(file, candidate);
+                });
+                if (compiled != compiled_.end()) matches.push_back(*compiled);
+            }
         }
         if (matches.size() == 1) return fileUri(matches.front());
+        // Never silently parse raw LBX headers in a known ambiguous generated
+        // context. Keep the native LBX diagnostics and wait for an explicit build.
+        if (matches.size() > 1) return {};
         // Virtual sibling preserves ordinary relative includes. No generated file is written.
         original += header ? ".hpp" : ".cc";
         return fileUri(original);

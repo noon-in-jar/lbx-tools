@@ -131,5 +131,57 @@ def test(executable, clangd, profile):
             c.close()
 
 
+def test_nested_project(executable, clangd, profile, copied):
+    """Nested Ninja build, with or without a CMake Tools DB copy."""
+    with tempfile.TemporaryDirectory(prefix='lbx nested ') as tmp:
+        root = Path(tmp)
+        build = root / 'build' / 'dev'
+        gen = build / 'lbx' / 'ExampleApp' / '0123456789abcdef'
+        source = root / 'src' / 'Main.lbx'
+        header = root / 'src' / 'components' / 'Widget.lbxh'
+        shadow = gen / 'src' / 'Main.lbx.cc'
+        generated_header = gen / 'src' / 'components' / 'Widget.lbxh'
+        header.parent.mkdir(parents=True)
+        generated_header.parent.mkdir(parents=True)
+        native_include = root / 'native-include'
+        native_include.mkdir()
+        (native_include / 'config.h').write_text('inline int configured_value = 3;\n')
+        native_header = '#include <config.h>\n'
+        (source.parent/'Native.h').write_text(native_header)
+        (shadow.parent/'Native.h').write_text(native_header)
+        raw = 'inline int HeaderFactory(){return 1;}\ninline int from_header(){return <HeaderFactory/>;}\n'
+        header.write_text(raw)
+        generated_header.write_text(raw.replace('<HeaderFactory/>','HeaderFactory()'))
+        code = '#include "Native.h"\n#include "components/Widget.lbxh"\nint result(){return PROJECT_NUMBER + from_header() + configured_value;}\n'
+        source.write_text(code)
+        shadow.write_text(code)
+        (build/'CMakeCache.txt').write_text('CMAKE_HOME_DIRECTORY:INTERNAL=' + str(root) + '\n')
+        db = json.dumps([{'directory':str(build), 'file':str(shadow), 'arguments':[
+            'clang++', '-std=c++23', '-DPROJECT_NUMBER=7', '-I'+str(native_include), '-I'+str(gen), '-c', str(shadow)]}])
+        (build/'compile_commands.json').write_text(db)
+        if copied:
+            (root/'compile_commands.json').write_text(db)
+        c = ClangdClient(executable, '--clangd', clangd, '--profile', profile)
+        try:
+            c.request('initialize', {'processId':None, 'rootUri':root.as_uri(), 'capabilities':{}})
+            c.notify('initialized', {})
+            c.notify('textDocument/didOpen', {'textDocument':{'uri':source.as_uri(),'languageId':'lbx','version':1,'text':code}})
+            c.wait_diagnostics(source.as_uri(), 1, lambda d:not d)
+            # The next publication must be clangd and must contain no errors:
+            # fallback sibling C++ sees raw Widget.lbxh and misses config.h.
+            result = c.wait_diagnostics(source.as_uri(), 1, lambda d:True)
+            assert not result, result
+            c.notify('textDocument/didOpen', {'textDocument':{'uri':header.as_uri(),'languageId':'lbx','version':1,'text':raw}})
+            c.wait_diagnostics(header.as_uri(), 1, lambda d:not d)
+            result = c.wait_diagnostics(header.as_uri(), 1, lambda d:True)
+            assert not result, result
+            c.request('shutdown'); c.notify('exit')
+            assert c.proc.wait(timeout=5) == 0
+        finally:
+            c.close()
+
+
 if __name__=='__main__':
     test(sys.argv[1],sys.argv[2],sys.argv[3])
+    test_nested_project(sys.argv[1], sys.argv[2], sys.argv[3], False)
+    test_nested_project(sys.argv[1], sys.argv[2], sys.argv[3], True)

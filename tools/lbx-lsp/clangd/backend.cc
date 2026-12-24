@@ -103,6 +103,8 @@ struct Backend::Impl {
                                          "--header-insertion=never"};
             if (!paths->databaseDirectory().empty())
                 args.push_back("--compile-commands-dir=" + utf8(paths->databaseDirectory()));
+            std::cerr << "lbx-lsp: clangd=" << executable << " compile database="
+                      << (paths->databaseDirectory().empty() ? "<clangd fallback>" : utf8(paths->databaseDirectory())) << '\n';
             process = std::make_unique<::lsp::Process>(::lsp::Process::start(executable, args));
             endpoint = std::make_unique<::lsp::EndpointBase>(process->stdIO());
             endpoint->onCustomNotification("textDocument/publishDiagnostics",
@@ -245,6 +247,8 @@ struct Backend::Impl {
                 auto& p = entries.emplace(uri, Entry{std::move(*projected), std::move(native)})
                               .first->second.projection;
                 generatedHistory.insert(p.generatedUri);
+                if (!changing) std::cerr << "lbx-lsp: C++ projection " << uri.toString()
+                                         << " -> " << p.generatedUri.toString() << '\n';
                 if (changing)
                     message = Object{
                         {"textDocument", Object{{"uri", p.generatedUri.toString()}, {"version", p.version}}},
