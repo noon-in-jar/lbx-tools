@@ -1,4 +1,7 @@
 #include "backend.h"
+#ifdef LBX_WASM_CLANGD
+#include "wasm/bridge.h"
+#endif
 #include "paths.h"
 #include "features/semantic_tokens.h"
 #include <lsp/endpoint_base.h>
@@ -20,7 +23,7 @@
 #endif
 namespace lbx::lsp::cpp {
 namespace j = ::lsp::json;
-#ifdef LSP_PROCESS_UNSUPPORTED
+#if defined(LSP_PROCESS_UNSUPPORTED) && !defined(LBX_WASM_CLANGD)
 // Hosts such as WebAssembly can publish LBX diagnostics without a subprocess.
 using ::lsp::DocumentUri;
 using j::Value;
@@ -74,10 +77,14 @@ struct Backend::Impl {
     std::string executable, directory;
     Publish publish;
     std::unique_ptr<Paths> paths;
+#ifdef LBX_WASM_CLANGD
+    bool alive = false;
+#else
     std::unique_ptr<::lsp::Process> process;
     std::unique_ptr<::lsp::EndpointBase> endpoint;
     std::thread reader, stderrReader;
     std::atomic<bool> alive{false}, draining{false}, readerDone{false};
+#endif
     std::mutex mutex;
     std::unordered_map<DocumentUri, Entry> entries;
     std::unordered_set<DocumentUri> generatedHistory;
@@ -91,6 +98,9 @@ struct Backend::Impl {
 
     Value call(std::string_view method, const Value& params, int timeout = 2500) {
         if (!alive) return nullptr;
+#ifdef LBX_WASM_CLANGD
+        return wasm::rpc(method, params, timeout);
+#else
         try {
             auto pending =
                 endpoint->messageHandler().sendCustomRequest<::lsp::GenericRequest>(method, params);
@@ -100,14 +110,19 @@ struct Backend::Impl {
         } catch (...) {
         }
         return nullptr;
+#endif
     }
     void notify(std::string_view method, const Value& params) {
         if (!alive) return;
+#ifdef LBX_WASM_CLANGD
+        wasm::rpc(method, params);
+#else
         try {
             endpoint->customNotification(method, params);
         } catch (...) {
             alive = false;
         }
+#endif
     }
     bool start(const ::lsp::InitializeParams& p) {
         if (executable.empty()) return false;
@@ -119,12 +134,20 @@ struct Backend::Impl {
                      p.workspaceFolders->value().size() == 1)
                 root = p.workspaceFolders->value().front().uri;
             paths = std::make_unique<Paths>(root, directory);
-            ::lsp::Process::ArgList args{"--log=error", "--background-index=false", "--clang-tidy=false",
+            std::vector<std::string> args{"--log=error", "--background-index=false", "--clang-tidy=false",
                                          "--header-insertion=never"};
             if (!paths->databaseDirectory().empty())
                 args.push_back("--compile-commands-dir=" + utf8(paths->databaseDirectory()));
             std::cerr << "lbx-lsp: clangd=" << executable << " compile database="
                       << (paths->databaseDirectory().empty() ? "<clangd fallback>" : utf8(paths->databaseDirectory())) << '\n';
+#ifdef LBX_WASM_CLANGD
+            if (executable != "clangd") return false;
+            Array arguments;
+            for (const auto& arg : args) arguments.emplace_back(arg);
+            wasm::start(arguments, [this](Value value) { diagnostics(std::move(value)); });
+            alive = true;
+            const Value processId = nullptr;
+#else
             process = std::make_unique<::lsp::Process>(::lsp::Process::start(executable, args));
             endpoint = std::make_unique<::lsp::EndpointBase>(process->stdIO());
             endpoint->onCustomNotification("textDocument/publishDiagnostics",
@@ -169,12 +192,14 @@ struct Backend::Impl {
                     std::this_thread::sleep_for(std::chrono::milliseconds(25));
                 }
             });
+            const Value processId = ::lsp::Process::currentProcessId();
+#endif
             Array tokenTypes;
             for (const auto& t : semanticTokenTypes(true))
                 tokenTypes.emplace_back(t);
             auto response = call(
                 "initialize",
-                Object{{"processId", ::lsp::Process::currentProcessId()},
+                Object{{"processId", processId},
                        {"rootUri", root.isValid() ? Value(root.toString()) : Value(nullptr)},
                        {"capabilities",
                         Object{{"general", Object{{"positionEncodings", Array{"utf-16"}}}},
@@ -217,6 +242,10 @@ struct Backend::Impl {
             (void)call("shutdown", nullptr, 500);
             notify("exit", nullptr);
         }
+#ifdef LBX_WASM_CLANGD
+        alive = false;
+        wasm::stop();
+#else
         draining = false;
         if (stderrReader.joinable()) stderrReader.join();
         // The pinned Process::terminate closes its pipes while a blocking read
@@ -244,6 +273,7 @@ struct Backend::Impl {
         alive = false;
         endpoint.reset();
         process.reset();
+#endif
     }
     void sync(const DocumentUri& uri, const tooling::DocumentSnapshot& snapshot,
               std::vector<::lsp::Diagnostic> native) {

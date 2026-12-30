@@ -5,3 +5,4 @@ __pycache__/
 /bin/
 /*.tgz
 /install*/
+/node_modules/

@@ -55,15 +55,19 @@ Use Emscripten (tested with 7.0.5), Node.js, Ninja and Python 3. Run these
 commands from the LBX Tools root with the Emscripten environment active.
 
 ```sh
-emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel
-cmake --build build/wasm --parallel 4
+npm ci
+npm run build:wasm
 ctest --test-dir build/wasm --output-on-failure
 cmake --install build/wasm --prefix "$PWD/build/wasm/package"
 node build/wasm/package/bin/lbx-lsp.cjs --help
 ```
 
-Keep `bin/lbx-lsp.cjs` and `bin/lbx-lsp.wasm` together. The launcher runs the
-same stdio server and accepts the same profile arguments as the native build.
+Keep `bin/lbx-lsp.cjs`, `bin/lbx-lsp.wasm` and `bin/clangd/` together.
+The build copies the pinned `@decompme/clangd-wasm-core-small` runtime and
+LLVM license from npm. End users need no separate download. For a smaller
+standalone LBX-only build, configure a separate build directory with
+`emcmake cmake -S . -B build/wasm-lite -G Ninja -DLBX_WASM_CLANGD=OFF`.
+The launcher runs the same stdio server and accepts the same profile arguments as the native build.
 It requires a Node extension host with WebAssembly exception support. Browser
 workers and vscode.dev are outside this build's scope.
 

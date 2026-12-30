@@ -1,4 +1,4 @@
-"""Exercise the complete native server against an actual clangd binary."""
+"""Exercise the native and WebAssembly servers against their respective clangd builds."""
 from client import Client, decode_tokens
 from pathlib import Path
 import json
@@ -8,8 +8,9 @@ import time
 
 
 class ClangdClient(Client):
-    def __init__(self, executable, *args):
-        super().__init__(executable, *args)
+    def __init__(self, executable, clangd, profile):
+        args = [] if executable.endswith('.cjs') else ['--clangd', clangd]
+        super().__init__(executable, *args, '--profile', profile)
         self.notifications = []
 
     def request(self, method, params=None):
@@ -58,7 +59,7 @@ def test(executable, clangd, profile):
             'directory': str(build), 'file': str(shadow),
             'arguments': ['clang++','-std=c++23','-DPROJECT_NUMBER=7','-I'+str(gen),'-c',str(shadow)]
         }]), encoding='utf-8')
-        c = ClangdClient(executable, '--clangd', clangd, '--profile', profile)
+        c = ClangdClient(executable, clangd, profile)
         try:
             cap = c.request('initialize', {'processId': None, 'rootUri': root.as_uri(), 'capabilities': {}})['capabilities']
             assert cap['hoverProvider'] and cap['definitionProvider'] and cap['referencesProvider'], cap
@@ -161,7 +162,7 @@ def test_nested_project(executable, clangd, profile, copied):
         (build/'compile_commands.json').write_text(db)
         if copied:
             (root/'compile_commands.json').write_text(db)
-        c = ClangdClient(executable, '--clangd', clangd, '--profile', profile)
+        c = ClangdClient(executable, clangd, profile)
         try:
             c.request('initialize', {'processId':None, 'rootUri':root.as_uri(), 'capabilities':{}})
             c.notify('initialized', {})

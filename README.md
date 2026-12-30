@@ -13,7 +13,10 @@ Install the prebuilt WebAssembly language server with
 `npx lbx-lsp --profile ladybyte` or omit the profile for Core. It speaks
 LSP over standard input and output. Editors can also run
 `require.resolve('@noon-in-jar/lbx-tools/bin/lbx-lsp.cjs')` with Node.
-Keep the adjacent WASM file with the launcher.
+Keep the adjacent WASM file and `clangd/` directory with the launcher.
+The npm package includes clangd WebAssembly for C++ diagnostics, completion,
+hover and navigation. It runs locally without a separate clangd installation.
+Pass `--no-clangd` for LBX-only analysis.
 
 ## Build and test
 
@@ -35,7 +38,7 @@ installation and test options.
 
 Configure an editor's LSP client to launch `lbx-lsp` over stdio for `.lbx` and
 `.lbxh`. Default syntax is Core; use `--profile ladybyte` for Ladybyte syntax.
-Install optional `clangd` on `PATH` for native C++ diagnostics, semantic tokens,
+For native builds, install optional `clangd` on `PATH` for C++ diagnostics, semantic tokens,
 completion, hover and navigation inside LBX files. See [language server](docs/tools/lbx-lsp.md) for setup, capabilities and limitations.
 
 ## Project layout
@@ -53,16 +56,9 @@ LBX Tools is MIT licensed; third-party licenses and attribution are in `licenses
 ## Publishing to GitHub Packages
 
 The [release workflow](https://github.com/noon-in-jar/lbx-tools/actions/workflows/publish.yml)
-runs on stable version tags matching `package.json`. For the first release,
-push the reviewed release commit and its annotated tag.
-
-```sh
-git tag -a v0.1.0 -m "Release v0.1.0"
-git push origin main v0.1.0
-```
-
-For later releases, use `npm version patch` (or `minor` or `major`) on a
-clean branch and push the new commit and tag. The workflow builds and tests
+runs on stable version tags matching `package.json`. For a release, update the version on a clean branch
+with `npm version patch` (or `minor` or `major`) and push the release commit
+and matching tag. The workflow builds and tests
 the WASM server through `npm pack`, installs and tests the resulting tarball,
 then publishes that same tarball using the repository's `GITHUB_TOKEN`.
 

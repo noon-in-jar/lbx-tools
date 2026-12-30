@@ -52,3 +52,10 @@ use unsaved projected text and discard locations/edits without an exact source
 mapping. The LBX compiler, shared tooling library, and markup token pipeline
 remain usable without the backend. See [language server](tools/lbx-lsp.md) for
 usage, current build-layout rules, and limitations.
+
+The Node build reuses the C++ backend's projection, request mapping and
+diagnostic handling. `wasm/bridge.cjs` waits for input and RPC replies using
+a message port and an atomic wakeup. An I/O worker owns asynchronous stdin
+reads and supervises the clangd worker, so editor input continues if clangd
+fails to load. The clangd worker adapts the packaged Emscripten runtime to
+Node and loads requested files into its in-memory filesystem.

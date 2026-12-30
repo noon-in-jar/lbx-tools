@@ -45,6 +45,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/smoke" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/noon-in-jar-lbx-tools-*.tgz
           "$RUNNER_TEMP/smoke/node_modules/.bin/lbx-lsp" --help
           python3 tests/integration/lsp/test_ladybyte.py "$RUNNER_TEMP/smoke/node_modules/@noon-in-jar/lbx-tools/bin/lbx-lsp.cjs"
+          python3 tests/integration/lsp/test_clangd.py "$RUNNER_TEMP/smoke/node_modules/@noon-in-jar/lbx-tools/bin/lbx-lsp.cjs" clangd core
       - name: Publish tarball
         run: npm publish "$RUNNER_TEMP"/noon-in-jar-lbx-tools-*.tgz --registry=https://npm.pkg.github.com
         env:

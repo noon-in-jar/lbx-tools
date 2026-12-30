@@ -15,11 +15,21 @@ inside `Details`. Inline CSS is highlighted as a string.
 
 Both native and WebAssembly builds support full document synchronization,
 UTF-16 positions, versioned diagnostics with related notes, and semantic
-tokens for LBX markup. Only the native build can launch clangd for C++.
+tokens for LBX markup.
 
 ## Optional C++ language features with clangd
 
-Install clangd separately (tested with upstream clangd 19.1.2). The native LBX
+The Node package includes clangd 23.1.5 compiled to WebAssembly by
+[decomp.me](https://github.com/decompme/clangd-wasm-core). See
+`bin/clangd/LLVM-LICENSE.txt` in the package for its license. A local
+worker runs it with the same LBX source maps as the native server. It reads
+requested project files into memory (up to 32 MiB per file) and keeps writes
+in memory. Restart the server after changing on-disk dependencies or compiler
+flags. The bundle does not supply a C++ SDK, standard library or system
+headers. Provide include paths in the compilation database as needed.
+Use `--no-clangd` to skip loading the worker.
+
+For a native build, install clangd separately. The native LBX
 server starts one clangd subprocess found on `PATH`. No second editor extension
 or C++ parser in LBX is needed. It still provides native LBX syntax diagnostics
 and markup tokens if clangd cannot be started. Use:
@@ -31,8 +41,8 @@ lbx-lsp --profile core --clangd /absolute/path/to/clangd --compile-commands-dir 
 `--no-clangd` disables the backend. `LBX_CLANGD_PATH` and
 `LBX_COMPILE_COMMANDS_DIR` environment variables are alternatives for editors
 that cannot pass extra arguments (explicit CLI options win). An empty
-`LBX_CLANGD_PATH` disables the backend. clangd is not bundled or downloaded at
-runtime. Use a trusted executable and a trusted project configuration.
+`LBX_CLANGD_PATH` disables the backend. External executable paths work only
+in native builds. Leave `LBX_CLANGD_PATH` unset for bundled clangd. Use a trusted executable and a trusted project configuration.
 
 For accurate C++ includes, compiler definitions and standard, configure the
 project with a CMake generator supporting `CMAKE_EXPORT_COMPILE_COMMANDS=ON`
@@ -86,6 +96,6 @@ unmappable edits are dropped. Generated-only diagnostics/locations are omitted.
 
 ## Test
 
-The normal build/test suite is independent of clangd. To exercise a real native
+WASM builds with bundled clangd run both profile tests automatically. To exercise a real native
 server and clangd over stdio in both parser profiles, configure also with
 `-DLBX_TOOLS_TEST_CLANGD=/absolute/path/to/clangd` and run `ctest --output-on-failure`.
