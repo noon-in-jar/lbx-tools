@@ -59,8 +59,10 @@ std::vector<::lsp::Uint> encodeTokens(const ::lbx::SourceFile& source, const std
 
 } // namespace
 
-std::vector<std::string> semanticTokenTypes() {
-    return {"type", "property", "string", "comment", "operator", "keyword"};
+std::vector<std::string> semanticTokenTypes(bool cpp) {
+    std::vector<std::string> result{"type", "property", "string", "comment", "operator", "keyword"};
+    if (cpp) for (auto name : {"variable","function","method","class","struct","enum","enumMember","namespace","parameter","macro","number","modifier","typeParameter","interface","decorator","event","concept","unknown"}) result.emplace_back(name);
+    return result;
 }
 
 std::vector<::lsp::Uint> encodeSemanticTokens(const tooling::Analysis& analysis) {
@@ -72,6 +74,37 @@ std::vector<::lsp::Uint> encodeSemanticTokens(const tooling::Analysis& analysis)
     } catch (const std::out_of_range&) {
         return {};
     }
+}
+
+std::vector<::lsp::Uint> encodeMappedTokens(std::vector<MappedToken> tokens) {
+    std::stable_sort(tokens.begin(), tokens.end(), [](auto a, auto b) {
+        return a.line < b.line || (a.line == b.line && a.column < b.column);
+    });
+    std::vector<::lsp::Uint> out;
+    ::lsp::Uint line=0, col=0, end=0;
+    for (auto t:tokens) {
+        if (!t.length || (t.line==line && t.column<end))continue;
+        auto dl=t.line-line;
+        out.insert(out.end(),{dl,dl?t.column:t.column-col,t.length,t.kind,0});
+        line=t.line;col=t.column;end=col+t.length;
+    }
+    return out;
+}
+std::vector<::lsp::Uint> mergeSemanticTokens(const std::vector<::lsp::Uint>& lbx, const std::vector<::lsp::Uint>& cpp) {
+    auto decode=[](const auto& data) {
+        std::vector<MappedToken> out; ::lsp::Uint line=0,col=0;
+        for(std::size_t i=0;i+4<data.size();i+=5){line+=data[i];col=data[i]?data[i+1]:col+data[i+1];out.push_back({line,col,data[i+2],data[i+3]});}
+        return out;
+    };
+    const auto markup=decode(lbx);auto result=markup;const auto native=decode(cpp);
+    // Both streams are sorted and non-overlapping. Prefer LBX at overlaps,
+    // including markup inside expressions, with a linear sweep.
+    auto b=markup.begin();
+    for(auto t:native){
+        while(b!=markup.end()&&(b->line<t.line||(b->line==t.line&&b->column+b->length<=t.column)))++b;
+        if(b==markup.end()||b->line!=t.line||b->column>=t.column+t.length)result.push_back(t);
+    }
+    return encodeMappedTokens(std::move(result));
 }
 
 } // namespace lbx::lsp

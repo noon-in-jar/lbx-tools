@@ -4,6 +4,6 @@
 
 namespace lbx::lsp {
 
-::lsp::InitializeResult initializationResult();
+::lsp::InitializeResult initializationResult(bool cpp = false);
 
 } // namespace lbx::lsp

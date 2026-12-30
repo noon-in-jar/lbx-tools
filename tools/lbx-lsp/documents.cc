@@ -31,18 +31,17 @@ void Server::didChange(::lsp::DidChangeTextDocumentParams&& p) {
 
 void Server::didClose(::lsp::DidCloseTextDocumentParams&& p) {
     if (documents_.erase(p.textDocument.uri))
-        endpoint_.textDocumentPublishDiagnostics({.uri = p.textDocument.uri, .diagnostics = {}});
+        cpp_.close(p.textDocument.uri);
 }
 
 void Server::publishDiagnostics(const ::lsp::DocumentUri& uri, const tooling::DocumentSnapshot& snapshot) {
-    endpoint_.textDocumentPublishDiagnostics({.uri = uri, .diagnostics = diagnostics(uri, snapshot.analysis()),
-                                             .version = static_cast<::lsp::Int>(snapshot.version())});
+    cpp_.sync(uri, snapshot, diagnostics(uri, snapshot.analysis()));
 }
 
 ::lsp::TextDocumentSemanticTokensFullResult Server::semanticTokens(const ::lsp::SemanticTokensParams& p) {
     const auto it = documents_.find(p.textDocument.uri);
     if (it == documents_.end()) return nullptr;
-    return ::lsp::SemanticTokens{.data = encodeSemanticTokens(it->second.snapshot().analysis())};
+    return ::lsp::SemanticTokens{.data = mergeSemanticTokens(encodeSemanticTokens(it->second.snapshot().analysis()), cpp_.tokens(p.textDocument.uri))};
 }
 
 } // namespace lbx::lsp

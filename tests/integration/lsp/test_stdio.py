@@ -4,7 +4,7 @@ import sys
 
 
 def test(executable):
-    c = Client(executable)
+    c = Client(executable, "--no-clangd")
     try:
         c.raw(b'{ broken')
         assert c.receive()['error']['code'] == -32700
@@ -14,6 +14,14 @@ def test(executable):
         assert c.request('not/lbx')['error']['code'] == -32601
         assert c.request('textDocument/semanticTokens/full', {})['error']['code'] == -32602
         c.notify('textDocument/didOpen', {})
+        shutdown(c)
+    finally:
+        c.close()
+    # Missing clangd is an optional dependency, not an initialization failure.
+    c = Client(executable, '--clangd', 'lbx-test-nonexistent-clangd-executable')
+    try:
+        cap = initialize(c)
+        assert 'hoverProvider' not in cap
         shutdown(c)
     finally:
         c.close()

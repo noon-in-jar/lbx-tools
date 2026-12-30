@@ -4,7 +4,7 @@ from client import Client, decode_tokens, initialize, shutdown
 
 
 def test(executable):
-    c = Client(executable, '--profile', 'ladybyte')
+    c = Client(executable, '--no-clangd', '--profile', 'ladybyte')
     try:
         legend = initialize(c)['semanticTokensProvider']['legend']['tokenTypes']
         uri = 'file:///view.lbxh'

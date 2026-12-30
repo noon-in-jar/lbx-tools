@@ -3,7 +3,7 @@ import sys
 
 
 def test(executable):
-    c = Client(executable)
+    c = Client(executable, "--no-clangd")
     try:
         cap = initialize(c)
         assert cap['positionEncoding'] == 'utf-16'
@@ -23,7 +23,7 @@ def test(executable):
     # The explicitly selected Ladybyte profile accepts the compatibility syntax
     # that the default core profile rejects. Exercise real CLI selection.
     for args, accepted in [((), False), (("--profile", "ladybyte"), True)]:
-        c = Client(executable, *args)
+        c = Client(executable, "--no-clangd", *args)
         try:
             assert c.request('initialize', {'processId': None, 'rootUri': None,
                                             'capabilities': {}})['result']

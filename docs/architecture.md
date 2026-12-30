@@ -25,8 +25,8 @@ framework URI map and synchronization, and publishes diagnostics. The
 `protocol` converters translate compiler byte ranges to UTF-16 LSP ranges using
 `SourceFile`; `features/semantic_tokens.cc` owns the unchanged legend and delta
 encoding. `transport/stdio.cc` provides strict binary stdio on Windows and
-rejects truncated reads. All document operations remain synchronous. URI paths
-are identifiers, not filesystem-access requests. Semantic tokens are encoded
+rejects truncated reads. LBX document operations remain synchronous; the optional clangd reader publishes versioned C++ diagnostics asynchronously. URI paths are identifiers in the LBX document library; only the optional
+clangd adapter uses workspace file paths to select compile commands. Semantic tokens are encoded
 from the cached compiler stream on request; no additional parsing occurs.
 
 The top-level CMake orchestrates components; only an enabled LSP component
@@ -39,3 +39,16 @@ and documented behavior. Add shared APIs based on concrete callers rather than
 placeholder abstractions. Keep the compiler authoritative, editor integrations
 and Tree-sitter outside this repository, and do not add workflows or release
 automation during local development.
+
+## Optional C++ language backend
+
+`tools/lbx-lsp/clangd` owns the native editor-independent clangd bridge using
+`lsp-framework` process and JSON-RPC facilities. It has no C++ parser or editor
+API. `Projection` owns an original/generated pair and compiler source map;
+`Paths` selects the real CMake-generated URI from a compilation database without
+writing files. The backend reader maps diagnostics under a snapshot lock; only
+matching backend revisions can publish against current editor versions. Requests
+use unsaved projected text and discard locations/edits without an exact source
+mapping. The LBX compiler, shared tooling library, and markup token pipeline
+remain usable without the backend. See [language server](tools/lbx-lsp.md) for
+usage, current build-layout rules, and limitations.
