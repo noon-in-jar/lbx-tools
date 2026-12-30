@@ -6,9 +6,15 @@ import sys
 import threading
 
 
+def server_command(executable, *args):
+    if executable.endswith('.cjs'):
+        return ['node', executable, *args]
+    return [executable, *args]
+
+
 class Client:
     def __init__(self, executable, *args):
-        self.proc = subprocess.Popen([executable, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(server_command(executable, *args), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.PIPE)
         self.inbox = queue.Queue()
         self.reader = threading.Thread(target=self.read, daemon=True)

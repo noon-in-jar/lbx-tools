@@ -7,6 +7,12 @@ error. `--help` prints usage to standard error. Default profile is Core;
 `--profile core` or `--profile ladybyte` selects the syntax for the entire server
 process. No native compiler subprocess or filesystem scanning is needed.
 
+Run `lbx-lsp --profile ladybyte` for Ladybyte markup. The server uses the
+linked LBX compiler for diagnostics and semantic tokens. The pinned version
+supports inline text, scoped `Style` blocks, forms, tables, disclosures,
+overlays and responsive images. For example, it reports a misplaced `Summary`
+inside `Details`. Inline CSS is highlighted as a string.
+
 Implemented: initialization, UTF-16 positions, full open/change/close text
 synchronization, versioned snapshots, push syntax diagnostics with severity,
 code and related notes, diagnostic clearing on correction and close, full

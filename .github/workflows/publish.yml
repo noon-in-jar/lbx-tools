@@ -1,0 +1,51 @@
+name: Publish to GitHub Packages
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://npm.pkg.github.com
+          scope: '@noon-in-jar'
+      - name: Check release version
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
+            echo "::error::Expected tag $expected, got $GITHUB_REF_NAME"
+            exit 1
+          fi
+      - name: Install build tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install 'cmake>=4.0,<5' ninja
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+          git clone --depth 1 --branch 7.0.5 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 7.0.5
+          "$RUNNER_TEMP/emsdk/emsdk" activate 7.0.5
+      - name: Build, test and pack WASM
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          npm ci
+          npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Test packaged CLI
+        run: |
+          npm install --prefix "$RUNNER_TEMP/smoke" --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/noon-in-jar-lbx-tools-*.tgz
+          "$RUNNER_TEMP/smoke/node_modules/.bin/lbx-lsp" --help
+          python3 tests/integration/lsp/test_ladybyte.py "$RUNNER_TEMP/smoke/node_modules/@noon-in-jar/lbx-tools/bin/lbx-lsp.cjs"
+      - name: Publish tarball
+        run: npm publish "$RUNNER_TEMP"/noon-in-jar-lbx-tools-*.tgz --registry=https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

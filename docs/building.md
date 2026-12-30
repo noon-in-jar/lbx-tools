@@ -28,7 +28,7 @@ unit-test targets. The executable name and command line are unchanged.
 
 Default source revisions remain pinned:
 
-- LBX: `aef3184e630ba456b8d36e1db3acbe5cec6c2d97c9aed37678b09c6e5d1f2d40`
+- LBX: `4c64ff2c229723eecfdd07295b647d7fae1fdf49fd5af08be72e223433b2597a`
 - lsp-framework: `a4389dda08c8151446826b3c23e38f7e7d1407cc`
 
 For an offline source build, supply `-DLBX_SOURCE_DIR=/path/to/lbx` and, when
@@ -48,3 +48,34 @@ Installation follows GNUInstallDirs: static `lbx-tooling` archive and headers,
 The shared library exposes a source-build CMake target; an installed archive
 consumer must separately supply the matching compiler headers/library. No stable
 ABI or installed CMake package export is promised in this early milestone.
+
+## WebAssembly server for VS Code
+
+Use Emscripten (tested with 7.0.5), Node.js, Ninja and Python 3. Run these
+commands from the LBX Tools root with the Emscripten environment active.
+
+```sh
+emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build build/wasm --parallel 4
+ctest --test-dir build/wasm --output-on-failure
+cmake --install build/wasm --prefix "$PWD/build/wasm/package"
+node build/wasm/package/bin/lbx-lsp.cjs --help
+```
+
+Keep `bin/lbx-lsp.cjs` and `bin/lbx-lsp.wasm` together. The launcher runs the
+same stdio server and accepts the same profile arguments as the native build.
+It requires a Node extension host with WebAssembly exception support. Browser
+workers and vscode.dev are outside this build's scope.
+
+Run `npm pack` at the repository root to build and test the server and
+create a tarball containing the Node launcher, WASM and license notices.
+Inspect the tarball before publishing it with `npm publish ./<tarball>.tgz`.
+The extension pins the published package and stages the server from its
+installed dependencies.
+
+```sh
+cd ../lbx-vscode
+npm ci
+npm run package:wasm
+npm run test:integration -- --vsix dist/vscode-lbx-wasm.vsix
+```

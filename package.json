@@ -1,0 +1,24 @@
+{
+  "name": "@noon-in-jar/lbx-tools",
+  "version": "0.1.0",
+  "description": "LBX language server for Node.js, precompiled to WebAssembly",
+  "license": "MIT",
+  "repository": "github:noon-in-jar/lbx-tools",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "bin/lbx-lsp.cjs",
+    "bin/lbx-lsp.wasm",
+    "licenses/",
+    "docs/tools/lbx-lsp.md"
+  ],
+  "bin": {
+    "lbx-lsp": "bin/lbx-lsp.cjs"
+  },
+  "scripts": {
+    "build:wasm": "emcmake cmake -S . -B build/wasm -G Ninja -DCMAKE_BUILD_TYPE=MinSizeRel && cmake --build build/wasm --parallel 4",
+    "test": "ctest --test-dir build/wasm --output-on-failure --no-tests=error",
+    "prepack": "npm run build:wasm && npm test && node scripts/stage-wasm.cjs"
+  }
+}

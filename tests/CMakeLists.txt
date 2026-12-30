@@ -8,7 +8,7 @@ if(LBX_TOOLS_BUILD_LSP)
     option(LBX_TOOLS_BUILD_LSP_INTEGRATION_TESTS "Enable Python-based LSP integration tests" ON)
     if(LBX_TOOLS_BUILD_LSP_INTEGRATION_TESTS)
         find_package(Python3 REQUIRED COMPONENTS Interpreter)
-        foreach(test IN ITEMS stdio lifecycle documents)
+        foreach(test IN ITEMS stdio lifecycle documents ladybyte)
             add_test(NAME lbx-lsp.${test} COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/integration/lsp/test_${test}.py $<TARGET_FILE:lbx-lsp>)
             set_tests_properties(lbx-lsp.${test} PROPERTIES TIMEOUT 30)
